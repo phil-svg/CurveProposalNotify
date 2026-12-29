@@ -1,5 +1,6 @@
 import { Proposal } from './subgraph/Proposal.js';
-import Web3 from 'web3';
+import { decodeParameters, encodeFunctionCall } from 'web3-eth-abi';
+import { rpcRequest } from '../shared/index.js';
 import dotenv from 'dotenv';
 dotenv.config({ path: '../.env' });
 
@@ -63,192 +64,17 @@ export async function checkIfVoteGotDenied(proposal: any): Promise<boolean> {
   return sevenDaysPassed && !(quorumMet && supportMet);
 }
 
+// GaugeValidator.validateProposalGauges(uint256 proposalId) -> bool
+const GAUGE_VALIDATOR = '0x888888c34a46d0b2A34e9204e5273208E670e784';
+const VALIDATE_PROPOSAL_GAUGES = {
+  type: 'function',
+  name: 'validateProposalGauges',
+  inputs: [{ internalType: 'uint256', name: 'proposalId', type: 'uint256' }],
+  outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+} as const;
+
 export async function checkIfIDisTrusted(id: number) {
-  const web3HttpProvider = new Web3(new Web3.providers.HttpProvider(process.env.WEB3_HTTP_MAINNET!));
-  const abi: any = [
-    {
-      inputs: [
-        { internalType: 'address', name: 'owner_', type: 'address' },
-        { internalType: 'address', name: 'initialManager_', type: 'address' },
-        { internalType: 'address', name: 'proposalModule_', type: 'address' },
-        {
-          components: [
-            { internalType: 'address', name: 'factory', type: 'address' },
-            { internalType: 'address', name: 'module', type: 'address' },
-            { internalType: 'uint8', name: 'methodId', type: 'uint8' },
-          ],
-          internalType: 'struct GaugeValidator.FactoryBinding[]',
-          name: 'initialBindings',
-          type: 'tuple[]',
-        },
-      ],
-      stateMutability: 'nonpayable',
-      type: 'constructor',
-    },
-    { inputs: [], name: 'InvalidPolicy', type: 'error' },
-    { inputs: [{ internalType: 'address', name: 'target', type: 'address' }], name: 'MissingCode', type: 'error' },
-    { inputs: [{ internalType: 'address', name: 'caller', type: 'address' }], name: 'NotOwner', type: 'error' },
-    {
-      inputs: [{ internalType: 'address', name: 'caller', type: 'address' }],
-      name: 'NotOwnerOrManager',
-      type: 'error',
-    },
-    { inputs: [], name: 'ProposalModuleUnavailable', type: 'error' },
-    { inputs: [], name: 'ZeroAddress', type: 'error' },
-    {
-      anonymous: false,
-      inputs: [
-        { indexed: true, internalType: 'address', name: 'factory', type: 'address' },
-        { indexed: true, internalType: 'address', name: 'module', type: 'address' },
-        { indexed: false, internalType: 'uint8', name: 'methodId', type: 'uint8' },
-      ],
-      name: 'FactoryPolicySet',
-      type: 'event',
-    },
-    {
-      anonymous: false,
-      inputs: [
-        { indexed: true, internalType: 'address', name: 'manager', type: 'address' },
-        { indexed: false, internalType: 'bool', name: 'enabled', type: 'bool' },
-      ],
-      name: 'ManagerSet',
-      type: 'event',
-    },
-    {
-      anonymous: false,
-      inputs: [
-        { indexed: true, internalType: 'address', name: 'previousOwner', type: 'address' },
-        { indexed: true, internalType: 'address', name: 'newOwner', type: 'address' },
-      ],
-      name: 'OwnershipTransferred',
-      type: 'event',
-    },
-    {
-      anonymous: false,
-      inputs: [{ indexed: true, internalType: 'address', name: 'module', type: 'address' }],
-      name: 'ProposalModuleSet',
-      type: 'event',
-    },
-    {
-      inputs: [],
-      name: 'FACTORY_READ_GAS',
-      outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [],
-      name: 'MODULE_CALL_GAS',
-      outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'uint256', name: 'proposalId', type: 'uint256' }],
-      name: 'analyzeProposalGauges',
-      outputs: [
-        { internalType: 'bool', name: 'allValid', type: 'bool' },
-        {
-          components: [
-            { internalType: 'address', name: 'gauge', type: 'address' },
-            { internalType: 'bool', name: 'valid', type: 'bool' },
-          ],
-          internalType: 'struct IProposalValidationModule.GaugeResult[]',
-          name: 'results',
-          type: 'tuple[]',
-        },
-      ],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [],
-      name: 'getActiveProposals',
-      outputs: [{ internalType: 'uint256[]', name: 'proposalIds', type: 'uint256[]' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'address', name: 'manager', type: 'address' }],
-      name: 'managers',
-      outputs: [{ internalType: 'bool', name: 'enabled', type: 'bool' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [],
-      name: 'owner',
-      outputs: [{ internalType: 'address', name: '', type: 'address' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'address', name: 'factory', type: 'address' }],
-      name: 'policyForFactory',
-      outputs: [
-        { internalType: 'address', name: 'module', type: 'address' },
-        { internalType: 'uint8', name: 'methodId', type: 'uint8' },
-      ],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [],
-      name: 'proposalModule',
-      outputs: [{ internalType: 'address', name: '', type: 'address' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [
-        { internalType: 'address', name: 'factory', type: 'address' },
-        { internalType: 'address', name: 'module', type: 'address' },
-        { internalType: 'uint8', name: 'methodId', type: 'uint8' },
-      ],
-      name: 'setFactoryPolicy',
-      outputs: [],
-      stateMutability: 'nonpayable',
-      type: 'function',
-    },
-    {
-      inputs: [
-        { internalType: 'address', name: 'manager', type: 'address' },
-        { internalType: 'bool', name: 'enabled', type: 'bool' },
-      ],
-      name: 'setManager',
-      outputs: [],
-      stateMutability: 'nonpayable',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'address', name: 'module', type: 'address' }],
-      name: 'setProposalModule',
-      outputs: [],
-      stateMutability: 'nonpayable',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'address', name: 'newOwner', type: 'address' }],
-      name: 'transferOwnership',
-      outputs: [],
-      stateMutability: 'nonpayable',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'address', name: 'gauge', type: 'address' }],
-      name: 'validateGauge',
-      outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-    {
-      inputs: [{ internalType: 'uint256', name: 'proposalId', type: 'uint256' }],
-      name: 'validateProposalGauges',
-      outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
-      stateMutability: 'view',
-      type: 'function',
-    },
-  ];
-  const contract = new web3HttpProvider.eth.Contract(abi, '0x888888c34a46d0b2A34e9204e5273208E670e784');
-  return await contract.methods.validateProposalGauges(id).call();
+  const data = encodeFunctionCall(VALIDATE_PROPOSAL_GAUGES as any, [String(id)]);
+  const result = await rpcRequest<string>('eth_call', [{ to: GAUGE_VALIDATOR, data }, 'latest']);
+  return Boolean((decodeParameters(['bool'], result) as any)[0]);
 }
