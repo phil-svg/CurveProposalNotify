@@ -1,6 +1,7 @@
 import TelegramBot from 'node-telegram-bot-api';
 import dotenv from 'dotenv';
 import { appendFileSync } from 'fs';
+import { sendTelegramMessage } from '../../shared/index.js';
 import { EventEmitter } from 'events';
 import { checkIfIDisTrusted, checkIfVoteGotDenied, checkIfVotePassed } from '../helper.js';
 import { Proposal } from '../subgraph/Proposal.js';
@@ -30,7 +31,7 @@ export function send(bot: any, message: string, groupID: number) {
   if (process.env.TELEGRAM_DRY_RUN_FILE) {
     appendFileSync(process.env.TELEGRAM_DRY_RUN_FILE, JSON.stringify({ at: new Date().toISOString(), text: message }) + '\n');
   } else {
-    bot.sendMessage(groupID, message, { parse_mode: 'HTML', disable_web_page_preview: 'true' });
+    sendTelegramMessage(bot, groupID, message, { parse_mode: 'HTML', disable_web_page_preview: 'true' }).catch((err) => console.error('telegram send failed:', err?.message ?? err));
   }
 
   // Track the message as sent
